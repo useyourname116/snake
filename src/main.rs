@@ -1,5 +1,11 @@
 use std::collections::VecDeque;
 
+use crossterm::{
+    event::{self, Event, KeyCode, KeyEventKind},
+    terminal::{disable_raw_mode, enable_raw_mode}
+};
+
+
 enum Direction {
     Up,
     Down,
@@ -7,7 +13,7 @@ enum Direction {
     Right,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Coord {
     x: u8,
     y: u8,
@@ -40,28 +46,59 @@ impl Game {
         let head_coord = self.snake_coordinates.front().expect("snake can't be empty");
         let mut new_coord = *head_coord;
         match self.snake_direction {
-            Direction::Up => new_coord.x -= 1,
-            Direction::Down => new_coord.x += 1,
-            Direction::Left => new_coord.y -= 1,
-            Direction::Right => new_coord.y += 1,
+            Direction::Up if head_coord.x > 1 => new_coord.x -= 1,
+            Direction::Down if head_coord.x < self.board_height => new_coord.x += 1,
+            Direction::Left if head_coord.y > 1 => new_coord.y -= 1,
+            Direction::Right if head_coord.y < self.board_width => new_coord.y += 1,
+            _ => {}, // invalid move; don't do anything
         };
         self.snake_coordinates.push_front(new_coord);
 
         self.snake_coordinates.pop_back();
     }
 
-    pub fn print(self) {
-        for coord in self.snake_coordinates {
-            let Coord {x, y} = coord;
-            println!("x: {x}, y: {y}");
+    pub fn print(&self) {
+        for x in 0..self.board_height + 2 {
+            for y in 0..self.board_width + 2 {
+                match (x, y) {
+                    (x, _) if x == 0 || x == self.board_height + 1 => print!("-"),
+                    (_, y) if y == 0 || y == self.board_width + 1 => print!("|"),
+                    (x, y) if self.snake_coordinates.contains(&Coord { x, y }) => print!("*"),
+                    _ => print!(" "),
+                }
+            }
+
+            println!()
         }
     }
 }
 
 
-fn main() {
-    let mut game_state = Game::new(2, 2);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut game = Game::new(2, 2);
+    game.print();
 
-    game_state.tick();
-    game_state.print();
+    loop {
+        enable_raw_mode();
+        let event = event::read();
+        disable_raw_mode();
+
+        if let Event::Key(key) = event? {
+            if key.kind == KeyEventKind::Press {
+                match key.code {
+                    KeyCode::Left => game.snake_direction = Direction::Left,
+                    KeyCode::Right => game.snake_direction = Direction::Right,
+                    KeyCode::Up => game.snake_direction = Direction::Up,
+                    KeyCode::Down => game.snake_direction = Direction::Down,
+                    KeyCode::Char('Q' | 'q') => break,
+                    _ => continue,
+                }
+
+                game.tick();
+                game.print();
+            }
+        }
+    }
+
+    Ok(())
 }
